@@ -1,5 +1,23 @@
 # Recovery Pocket
 
+**Apple Health, offline.** Explore a synthetic month of sleep, heart rate and activity in a self-contained browser dashboard. The iPhone and Watch app remains a separate build.
+
+[离线仪表盘说明](LocalDashboard/README.md) · [生成脚本](LocalDashboard/dashboard.py)
+
+![合成数据演示，非个人健康记录](docs/workspace.png)
+
+### 不连接健康账户，先看看演示
+
+使用 Python 3.10+，在仓库根目录运行以下命令，再用浏览器打开生成的 HTML。
+
+```sh
+python3 LocalDashboard/dashboard.py --demo --date 2026-06-01 --timezone UTC --output ../recovery-demo.html
+```
+
+实际导出文件和生成的个人报告请保存在仓库外。默认在本机计算。显式开启 `--gemini` 会向外部服务发送候选摘要。评分仅供观察个人趋势，不用于诊断或治疗。
+
+## iPhone 与 Apple Watch
+
 面向 iPhone 和 Apple Watch 的实验性身体电量 App。它读取 Apple 健康中的睡眠、心率、HRV 和活动记录，在手机端估算日内电量变化，并把摘要同步到手表及组件。
 
 ## 0.33.0

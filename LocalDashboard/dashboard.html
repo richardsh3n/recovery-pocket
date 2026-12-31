@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Recovery Pocket · 身体状态</title>
+<style>
+:root{--bg:#000;--card:#1c1c1e;--line:#343438;--muted:#a2a2a9;--green:#2dca73;--yellow:#f5a623;--red:#ff453a;--blue:#8db8ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#fff;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif}
+main{width:min(1080px,100%);padding:clamp(18px,4vw,50px);margin:auto}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:24px}
+h1,h2,p{margin:0}h1{font-size:clamp(28px,5vw,43px);letter-spacing:-.055em}h2{font-size:20px}p,summary{overflow-wrap:anywhere}
+.meta,.hint,dt,.label{color:var(--muted);font-size:14px}.demo{color:var(--yellow)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:clamp(18px,3vw,28px);min-width:0}
+.hero{display:flex;align-items:center;gap:clamp(12px,3vw,26px);min-height:176px}
+.number{font-size:clamp(39px,7vw,76px);font-weight:750;letter-spacing:-.08em;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.number small{font-size:.38em;letter-spacing:0;margin-left:4px}.ring{width:94px;height:94px;border-radius:50%;background:conic-gradient(var(--accent) var(--pct),#39393d 0);display:grid;place-items:center;flex:none}
+.ring::after{content:"";background:var(--card);width:78px;height:78px;border-radius:50%}
+.metric{display:grid;grid-template-columns:minmax(0,1fr) 104px;align-items:center;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.metric:last-of-type{border-bottom:0}canvas{width:104px;height:30px}
+.metric strong,dd{font-variant-numeric:tabular-nums}dd{margin:0;font-weight:650}
+dl{margin:12px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 14px}
+details{margin:13px 0 0}summary{cursor:pointer;color:var(--blue);min-height:32px}summary:focus-visible{outline:2px solid var(--blue)}
+.track{height:7px;background:#39393d;border-radius:2px;overflow:hidden;margin:10px 0}.track i{display:block;background:var(--blue);height:100%}
+.zone{display:grid;grid-template-columns:64px 1fr 72px;gap:10px;align-items:center;font-size:14px}.zone span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.zone .track{margin:7px 0}.zone .track i{background:var(--yellow)}
+.caption{margin-top:12px}.wide{grid-column:1/-1}.coach{border-left:3px solid var(--green)}.coach p{max-width:68ch;margin-top:10px}
+@media(max-width:650px){.grid{grid-template-columns:1fr}.hero{min-height:144px}header{padding-bottom:16px}.wide{grid-column:auto}}
+</style>
+</head>
+<body><main>
+<header><h1>Recovery Pocket</h1><div class="meta" id="date"></div></header>
+<div class="grid">
+  <section class="card hero" aria-labelledby="recovery-title">
+    <div class="ring" id="ring" aria-hidden="true"></div>
+    <div><h2 id="recovery-title">晨间恢复参考</h2><p class="number" id="recovery"></p><p class="hint" id="status"></p></div>
+  </section>
+  <section class="card" aria-labelledby="strain-title">
+    <h2 id="strain-title">当日心肺负荷</h2><p class="number" id="strain"></p>
+    <div class="track" aria-hidden="true"><i id="strain-bar"></i></div>
+    <p class="hint" id="coverage"></p>
+    <details><summary>查看储备心率区间</summary><div id="zones"></div><p class="hint caption" id="thresholds"></p></details>
+  </section>
+  <section class="card" aria-labelledby="trends-title">
+    <h2 id="trends-title">恢复指标 · 近七天</h2><div id="trends"></div><p class="hint caption" id="baseline"></p>
+  </section>
+  <section class="card" aria-labelledby="healthspan-title">
+    <h2 id="healthspan-title">长期体能与作息 · 30 天</h2><dl id="healthspan"></dl>
+    <p class="hint">生理年龄与衰老速度暂缺经过验证的换算模型。</p>
+  </section>
+  <section class="card wide coach" aria-labelledby="coach-title">
+    <h2 id="coach-title">教练洞察</h2><p class="hint" id="coach-type"></p><p id="coach"></p>
+  </section>
+</div>
+</main>
+<script type="application/json" id="data">__DASHBOARD_PAYLOAD__</script>
+<script>
+"use strict";
+const data = JSON.parse(document.querySelector("#data").textContent);
+const el = id => document.getElementById(id);
+const fmt = (value, digits = 1) => value == null ? "—" : Number(value).toFixed(digits);
+function write(id, text) { el(id).textContent = text; }
+function metricValue(value, unit, precision) {
+  return value == null ? "—" : fmt(value, precision) + " " + unit;
+}
+function score(id, value, unit, digits) {
+  write(id, fmt(value, digits));
+  if (value != null) {
+    const suffix = document.createElement("small");
+    suffix.textContent = unit;
+    el(id).append(suffix);
+  }
+}
+function pair(container, name, value) {
+  for (const [tag, text] of [["dt", name], ["dd", value]]) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    container.append(node);
+  }
+}
+function spark(canvas, values) {
+  const active = values.filter(v => v != null);
+  if (!active.length) return;
+  const context = canvas.getContext("2d");
+  const min = Math.min(...active), range = Math.max(Math.max(...active) - min, 1);
+  context.strokeStyle = context.fillStyle = "#8db8ff";
+  context.lineWidth = 2.4;
+  let previous = null;
+  values.forEach((value, i) => {
+    if (value == null) { previous = null; return; }
+    const point = [6 + i * 30, 48 - 37 * (value - min) / range];
+    if (previous) {
+      context.beginPath(); context.moveTo(...previous); context.lineTo(...point); context.stroke();
+    }
+    context.beginPath(); context.arc(...point, 2.8, 0, 2 * Math.PI); context.fill();
+    previous = point;
+  });
+}
+function trend(label, values, unit, digits) {
+  const row = document.createElement("div");
+  row.className = "metric";
+  const info = document.createElement("div");
+  const text = document.createElement("div");
+  text.className = "label";
+  text.textContent = label;
+  const value = document.createElement("strong");
+  value.textContent = metricValue(values.at(-1), unit, digits);
+  info.append(text, value);
+  const canvas = document.createElement("canvas");
+  canvas.width = 192; canvas.height = 60;
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", data.trend.dates.map((day, i) => day + " " + metricValue(values[i], unit, digits)).join("，"));
+  row.append(info, canvas); el("trends").append(row);
+  spark(canvas, values);
+}
+write("date", data.date + " · " + data.timezone + (data.demo ? " · 合成演示" : " · Apple 健康导出"));
+if (data.demo) el("date").classList.add("demo");
+score("recovery", data.recovery, "%", 0);
+const badge = {green:"高于个人参考", yellow:"接近个人参考", red:"低于个人参考", none:"当日或历史记录不足"};
+write("status", badge[data.color] + (data.recovery != null ? " · 实验估计" : ""));
+el("ring").style.setProperty("--accent", data.color === "none" ? "var(--line)" : "var(--" + data.color + ")");
+el("ring").style.setProperty("--pct", (data.recovery ?? 0) + "%");
+score("strain", data.strain, "/ 21", 1);
+el("strain-bar").style.width = (data.strain ?? 0) / 21 * 100 + "%";
+const covered = data.zones?.reduce((a, b) => a + b, 0);
+write("coverage", covered == null ? "需要有效心率区间、静息心率和最大心率" :
+  fmt(covered) + " 分钟可计算 · 心率间隔上限 " + data.max_gap + " 秒");
+const ranges = ["< 50%","50–60%","60–70%","70–80%","80–90%","≥ 90%"];
+const longest = Math.max(1, ...(data.zones ?? []));
+ranges.forEach((label, i) => {
+  const row = document.createElement("div");
+  row.className = "zone";
+  const name = document.createElement("span"), bar = document.createElement("div");
+  const fill = document.createElement("i"), minutes = document.createElement("span");
+  name.textContent = label; minutes.textContent = metricValue(data.zones?.[i], "分");
+  bar.className = "track"; bar.setAttribute("aria-hidden", "true");
+  fill.style.width = (data.zones?.[i] ?? 0) / longest * 100 + "%";
+  bar.append(fill); row.append(name, bar, minutes); el("zones").append(row);
+});
+write("thresholds", "区间按储备心率划分。静息 " + fmt(data.resting, 0) + " bpm · 最大 " +
+  fmt(data.maximum, 0) + " bpm" + (data.maximum_estimated ? "（年龄估算）" : ""));
+trend("夜间 HRV · SDNN", data.trend.sdnn, "ms", 1);
+trend("静息心率", data.trend.rhr, "bpm", 0);
+trend("睡眠时长", data.trend.sleep, "小时", 1);
+write("baseline", "30 天基线 · SDNN " + data.baseline.sdnn + " 夜 · 静息心率 " + data.baseline.rhr +
+  " 天 · 睡眠效率 " + metricValue(data.sleep_efficiency, "%", 0));
+const health = data.healthspan;
+const long = el("healthspan");
+for (const [label, key, unit] of [["VO₂ max 日均值", "vo2", "mL/kg/min"],
+  ["静息心率日均值", "rhr", "bpm"], ["夜间 SDNN 均值", "sdnn", "ms"]]) {
+  pair(long, label, metricValue(health[key].value, unit) + " · " + health[key].days + " 天");
+}
+pair(long, "睡眠规律性 · 入睡 / 醒来", metricValue(health.sleep_consistency, "%", 0) + " · " + health.sleep_nights + " 夜");
+pair(long, "高强度记录 · 每周折算", metricValue(health.intense_week, "分") + " · 覆盖 " + health.strain_days + " 天");
+write("coach-type", data.coach_type);
+write("coach", data.coach);
+</script>
+</body></html>
